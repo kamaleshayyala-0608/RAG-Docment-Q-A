@@ -1,16 +1,7 @@
 import streamlit as st
-from PyPDF2 import PdfReader
 import re
 import hashlib
 import os
-try:
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-except ImportError:
-    from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_chroma import Chroma
-from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_ollama import ChatOllama
 
 # SaaS Styling Custom CSS
 def inject_custom_css():
@@ -94,6 +85,10 @@ def clean_text(text):
     return text
 
 def create_chunks(documents):
+    try:
+        from langchain_text_splitters import RecursiveCharacterTextSplitter
+    except ImportError:
+        from langchain.text_splitter import RecursiveCharacterTextSplitter
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=1200,
         chunk_overlap=250,
@@ -110,12 +105,14 @@ def create_chunks(documents):
 
 @st.cache_resource
 def load_langchain_embeddings():
+    from langchain_huggingface import HuggingFaceEmbeddings
     embeddings = HuggingFaceEmbeddings(
         model_name="sentence-transformers/all-MiniLM-L6-v2"
     )
     return embeddings
 
 def create_vector_store(chunks):
+    from langchain_chroma import Chroma
     vector_store = Chroma.from_documents(
         documents=chunks,
         embedding=load_langchain_embeddings()
@@ -124,6 +121,7 @@ def create_vector_store(chunks):
 
 @st.cache_resource
 def load_llm():
+    from langchain_ollama import ChatOllama
     llm = ChatOllama(
         model="llama3",
         temperature=0
@@ -226,6 +224,8 @@ Verified Answer:
 
 # Helper to compute MD5 hash of input files to detect changes
 def get_inputs_hash(uploaded_files, local_path):
+    if not uploaded_files and not local_path:
+        return ""
     hash_parts = []
     if uploaded_files:
         for f in uploaded_files:
@@ -233,10 +233,14 @@ def get_inputs_hash(uploaded_files, local_path):
     if local_path:
         if os.path.exists(local_path):
             hash_parts.append(f"{local_path}_{os.path.getmtime(local_path)}")
+    if not hash_parts:
+        return ""
     return hashlib.md5("".join(hash_parts).encode()).hexdigest()
 
 # Helper to extract pages and return chunked Document objects
 def extract_and_chunk_all(uploaded_files, local_path):
+    from PyPDF2 import PdfReader
+    from langchain_core.documents import Document
     all_docs = []
     
     # Process uploaded files
