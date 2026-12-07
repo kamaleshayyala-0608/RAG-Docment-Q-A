@@ -3,6 +3,8 @@ import re
 import hashlib
 import os
 
+from product_kb import build_or_load_product_index, get_product_stats
+
 # SaaS Styling Custom CSS
 def inject_custom_css():
     css = """
@@ -147,16 +149,16 @@ def retrieval_agent(vector_store, query, chat_history):
             history_str += f"{role}: {msg['content']}\n"
             
         rewrite_prompt = f"""
-Given the conversation history and the latest user question, formulate a standalone question that can be understood without the conversation history. Do NOT answer the question, just reformulate it and return ONLY the standalone question.
+        Given the conversation history and the latest user question, formulate a standalone question that can be understood without the conversation history. Do NOT answer the question, just reformulate it and return ONLY the standalone question.
 
-Conversation History:
-{history_str}
+        Conversation History:
+        {history_str}
 
-Latest Question:
-{query}
+        Latest Question:
+        {query}
 
-Standalone Question:
-"""
+        Standalone Question:
+        """
         llm = load_llm()
         standalone_query = llm.invoke(rewrite_prompt).content.strip()
         standalone_query = standalone_query.replace('"', '').replace("'", "").strip()
@@ -223,6 +225,48 @@ Verified Answer:
     llm = load_llm()
     response = llm.invoke(verification_prompt)
     return response.content
+
+
+def combined_retrieval_agent(customer_vector_store, product_vector_store, query, chat_history):
+    # Contextualize query if there is history (same reformulation as retrieval_agent)
+    standalone_query = query
+    if chat_history:
+        history_str = ""
+        for msg in chat_history[-3:]: # Keep last 3 messages for context
+            role = "User" if msg["role"] == "user" else "Assistant"
+            history_str += f"{role}: {msg['content']}\n"
+
+        rewrite_prompt = f"""
+        Given the conversation history and the latest user question, formulate a standalone question that can be understood without the conversation history. Do NOT answer the question, just reformulate it and return ONLY the standalone question.
+
+        Conversation History:
+        {history_str}
+
+        Latest Question:
+        {query}
+
+        Standalone Question:
+        """
+        llm = load_llm()
+        standalone_query = llm.invoke(rewrite_prompt).content.strip()
+        standalone_query = standalone_query.replace('"', '').replace("'", "").strip()
+
+    results = []
+    if customer_vector_store is not None:
+        results.extend(customer_vector_store.similarity_search_with_score(standalone_query, k=3))
+    if product_vector_store is not None:
+        results.extend(product_vector_store.similarity_search_with_score(standalone_query, k=3))
+
+    # De-duplicate identical passages across knowledge sources
+    seen = set()
+    unique_results = []
+    for doc, score in results:
+        key = hashlib.md5(doc.page_content.encode("utf-8")).hexdigest()
+        if key not in seen:
+            seen.add(key)
+            unique_results.append((doc, score))
+
+    return unique_results, standalone_query
 
 # Helper to compute MD5 hash of input files to detect changes
 def get_inputs_hash(uploaded_files, local_path):
@@ -303,6 +347,32 @@ if "vector_store" not in st.session_state:
     st.session_state.vector_store = None
 if "chunks" not in st.session_state:
     st.session_state.chunks = []
+if "product_vector_store" not in st.session_state:
+    st.session_state.product_vector_store = None
+if "product_index_status" not in st.session_state:
+    st.session_state.product_index_status = "idle"
+if "product_stats" not in st.session_state:
+    st.session_state.product_stats = {}
+
+# Build/load the preloaded product knowledge base index (separate from
+# customer-uploaded documents). Reindexes only when documents change.
+# Wrapped so an unavailable embedding model cannot break the entire app;
+# customer PDF uploads remain fully operational in that case.
+try:
+    if st.session_state.product_vector_store is None:
+        with st.spinner("Indexing product knowledge base..."):
+            st.session_state.product_vector_store = build_or_load_product_index()
+        st.session_state.product_index_status = (
+            "indexed" if st.session_state.product_vector_store is not None else "empty"
+        )
+        st.session_state.product_stats = get_product_stats()
+except Exception as exc:  # noqa: BLE001 - embedding/model env may be unavailable
+    st.session_state.product_vector_store = None
+    st.session_state.product_index_status = "error"
+    st.session_state.product_stats = {
+        "product_count": 0, "document_count": 0, "chunk_count": 0,
+    }
+    print(f"[product_kb] Product index unavailable: {exc}")
 
 
 # Sidebar Configuration (Tighter, Scroll-free SaaS Dashboard layout controls)
@@ -356,6 +426,15 @@ with st.sidebar:
                 st.write(f"- {src}")
                 
     st.divider()
+    st.subheader("📦 Product Knowledge Base")
+    _ps = st.session_state.product_stats
+    _pc1, _pc2, _pc3 = st.columns(3)
+    _pc1.metric("Products", _ps.get("product_count", 0))
+    _pc2.metric("Documents", _ps.get("document_count", 0))
+    _pc3.metric("Chunks", _ps.get("chunk_count", 0))
+    st.caption(f"Indexing: {st.session_state.product_index_status}")
+    
+    st.divider()
     if st.button("Clear Chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
@@ -389,15 +468,17 @@ for message in st.session_state.messages:
         else:
             st.markdown(message["content"])
 
-# Render Greeting if Database Empty
-if st.session_state.vector_store is None:
+# Render Greeting if no knowledge base is available
+if st.session_state.vector_store is None and st.session_state.product_vector_store is None:
     st.markdown(
         """
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 50vh; text-align: center;">
             <div style="font-size: 5rem; margin-bottom: 1rem;">🤖</div>
-            <h2 style="font-family: 'Outfit', sans-serif; font-weight: 700; color: #f8fafc; margin-bottom: 0.5rem;">Ready to Query Your Documents?</h2>
+            <h2 style="font-family: 'Outfit', sans-serif; font-weight: 700; color: #f8fafc; margin-bottom: 0.5rem;">Ready to Query?</h2>
             <p style="color: #94a3b8; max-width: 480px; font-size: 0.95rem; line-height: 1.6; margin-bottom: 2rem;">
-                Upload one or multiple PDF files or specify a local PDF path in the sidebar. Once indexing completes, you can run semantic search and multi-agent validation.
+                Upload one or multiple PDF files or specify a local PDF path in the sidebar. You can also ask about
+                products from the preloaded product knowledge base (laptops, smartphones, refrigerators, washing machines)
+                without uploading anything. Once indexing completes, you can run semantic search and multi-agent validation.
             </p>
         </div>
         """,
@@ -407,7 +488,9 @@ if st.session_state.vector_store is None:
 # Accept Chat Input
 query = st.chat_input("Ask a question about the indexed documents...")
 
-if query and st.session_state.vector_store is not None:
+knowledge_available = (st.session_state.vector_store is not None) or (st.session_state.product_vector_store is not None)
+
+if query and knowledge_available:
     # Render user query
     with st.chat_message("user"):
         st.markdown(query)
@@ -418,36 +501,61 @@ if query and st.session_state.vector_store is not None:
         # Interactive Multi-Agent execution via st.status
         with st.status("Agentic pipeline executing...", expanded=True) as status:
             st.write("🔍 **Retrieval Agent**: Contextualizing query & searching vector store...")
-            retrieved_docs, reformulated_query = retrieval_agent(st.session_state.vector_store, query, st.session_state.messages[:-1])
+            if st.session_state.vector_store is not None and st.session_state.product_vector_store is not None:
+                retrieved_docs, reformulated_query = combined_retrieval_agent(
+                    st.session_state.vector_store,
+                    st.session_state.product_vector_store,
+                    query,
+                    st.session_state.messages[:-1],
+                )
+            elif st.session_state.product_vector_store is not None:
+                retrieved_docs, reformulated_query = retrieval_agent(
+                    st.session_state.product_vector_store, query, st.session_state.messages[:-1]
+                )
+            else:
+                retrieved_docs, reformulated_query = retrieval_agent(
+                    st.session_state.vector_store, query, st.session_state.messages[:-1]
+                )
             if reformulated_query != query:
                 st.write(f"↪️ Reformulated relative query to: *\"{reformulated_query}\"*")
             st.write(f"✓ Found {len(retrieved_docs)} relevant source passages.")
-            
-            st.write("🧠 **Answer Agent**: Generating candidate response with source citations...")
-            candidate_answer = answer_agent(query, retrieved_docs, st.session_state.messages[:-1])
-            
-            st.write("🛡️ **Verification Agent**: Auditing claims and checking grounding...")
-            verified_answer = verification_agent(query, candidate_answer, retrieved_docs)
-            
-            status.update(label="Response generated and verified!", state="complete", expanded=False)
-            
-        # Calculate Confidence Scores
-        total_confidence = 0.0
-        scores_to_save = []
-        for doc, score in retrieved_docs:
-            confidence = (1.0 - (score / 2.0)) * 100
-            confidence = max(0.0, min(100.0, confidence))
-            total_confidence += confidence
-            scores_to_save.append({
-                "content": doc.page_content,
-                "score": score,
-                "confidence": confidence,
-                "source": doc.metadata.get("source", "Unknown"),
-                "page": doc.metadata.get("page", "Unknown")
-            })
-            
-        avg_confidence = total_confidence / len(retrieved_docs) if retrieved_docs else 0.0
-        
+
+            if not retrieved_docs:
+                st.write("🛡️ **Verification Agent**: No supporting documentation found.")
+                verified_answer = (
+                    "I could not find any supporting documentation in the current knowledge base "
+                    "to provide a verified solution for this question. Please try rephrasing your question "
+                    "or contact support."
+                )
+                avg_confidence = 0.0
+                scores_to_save = []
+                status.update(label="No supporting documentation found", state="complete", expanded=False)
+            else:
+                st.write("🧠 **Answer Agent**: Generating candidate response with source citations...")
+                candidate_answer = answer_agent(query, retrieved_docs, st.session_state.messages[:-1])
+                
+                st.write("🛡️ **Verification Agent**: Auditing claims and checking grounding...")
+                verified_answer = verification_agent(query, candidate_answer, retrieved_docs)
+                
+                status.update(label="Response generated and verified!", state="complete", expanded=False)
+                
+                # Calculate Confidence Scores
+                total_confidence = 0.0
+                scores_to_save = []
+                for doc, score in retrieved_docs:
+                    confidence = (1.0 - (score / 2.0)) * 100
+                    confidence = max(0.0, min(100.0, confidence))
+                    total_confidence += confidence
+                    scores_to_save.append({
+                        "content": doc.page_content,
+                        "score": score,
+                        "confidence": confidence,
+                        "source": doc.metadata.get("source", "Unknown"),
+                        "page": doc.metadata.get("page", "Unknown")
+                    })
+                
+                avg_confidence = total_confidence / len(retrieved_docs) if retrieved_docs else 0.0
+                
         # Render confidence level box
         if avg_confidence >= 80.0:
             st.success(f"Confidence: {avg_confidence:.1f}%")
@@ -475,5 +583,5 @@ if query and st.session_state.vector_store is not None:
         
         # Force rerun to cleanly paint session state changes
         st.rerun()
-elif query and st.session_state.vector_store is None:
-    st.sidebar.warning("Please index documents first before querying.")
+elif query:
+    st.sidebar.warning("No knowledge base is available. Please upload documents or ensure the product knowledge base is indexed.")

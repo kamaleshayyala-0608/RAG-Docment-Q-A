@@ -1,0 +1,35 @@
+# Washing Machine Troubleshooting
+
+## Symptom: Washing machine will not start
+
+### Possible causes
+- The power cord is unplugged or the outlet is dead.
+- The door/lid is not latched closed.
+- The water supply taps are closed.
+- A tripped circuit breaker.
+- The control board or door switch is faulty.
+
+### Recommended steps
+1. Verify the machine is plugged in and the outlet works (test with another device).
+2. Close the door firmly until it clicks; the machine will not start if the door switch is open.
+3. Open both hot and cold water supply taps fully.
+4. Reset the circuit breaker for the laundry circuit.
+5. If the machine still will not start, book a service visit for the door switch or control board.
+
+Source: washing_machines/washing_machine_troubleshooting.txt | Page 1
+
+## Symptom: Washing machine vibrates or shakes during spin
+
+### Possible causes
+- The load is unbalanced.
+- The machine is not level on the floor.
+- Shipping bolts were not removed after installation.
+- Worn shock absorbers or suspension rods.
+
+### Recommended steps
+1. Pause the cycle and redistribute the laundry evenly around the drum.
+2. Adjust the leveling feet so the machine sits level and does not rock.
+3. On a new installation, confirm the transit/shipping bolts at the back have been removed.
+4. If vibration persists, have a technician inspect the shock absorbers.
+
+Source: washing_machines/washing_machine_troubleshooting.txt | Page 2

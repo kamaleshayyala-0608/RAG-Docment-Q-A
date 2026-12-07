@@ -1,0 +1,33 @@
+# Smartphone Care and Troubleshooting
+
+## Symptom: Smartphone battery drains quickly
+
+### Possible causes
+- High screen brightness or always-on display enabled.
+- Background apps consuming excessive power.
+- Weak cellular signal causing the radio to use more power.
+- An aging battery with reduced capacity.
+
+### Recommended steps
+1. Reduce screen brightness or enable auto-brightness.
+2. Review battery usage in Settings and restrict background activity for heavy apps.
+3. Disable Bluetooth, GPS, and Wi-Fi when not in use.
+4. Enable battery saver mode when charge is low.
+5. If the battery is more than 2 years old, consider a battery replacement.
+
+Source: smartphones/smartphone_care.txt | Page 1
+
+## Symptom: Smartphone will not charge
+
+### Possible causes
+- Debris in the charging port.
+- Faulty charging cable or power adapter.
+- Software glitch in the charging controller.
+
+### Recommended steps
+1. Inspect the charging port for lint or debris and clean gently with a non-metallic tool.
+2. Try a different cable and wall adapter.
+3. Restart the smartphone and attempt charging again.
+4. Check for a software update in Settings > System.
+
+Source: smartphones/smartphone_care.txt | Page 2
