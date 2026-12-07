@@ -123,8 +123,10 @@ def create_vector_store(chunks):
 def load_llm():
     from langchain_ollama import ChatOllama
     llm = ChatOllama(
-        model="llama3",
-        temperature=0
+        model="llama3.2",
+        temperature=0,
+        num_ctx=2048,
+        num_gpu=0,
     )
     return llm
 
