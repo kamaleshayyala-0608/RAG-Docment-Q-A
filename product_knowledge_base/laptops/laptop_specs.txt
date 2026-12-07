@@ -8,7 +8,7 @@ Storage: 1 TB NVMe SSD
 Battery: 61 Wh lithium-polymer
 Ports: 2x USB-C Thunderbolt 4, 1x USB-A 3.2, 1x HDMI 2.1, 3.5 mm headphone jack
 Weight: 1.37 kg
-Operating System: Windows 11 Home
+Operating System: Windows 11 Home 
 
 Charging: 65 W USB-C PD. The laptop supports charging through either USB-C port.
 Battery life: up to 10 hours of mixed usage.
